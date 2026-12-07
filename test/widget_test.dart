@@ -22,6 +22,7 @@ class FakeRosbridgeService extends RosbridgeService {
   final List<String> unsubscribedTopics = [];
   final List<(String topic, double linear, double angular)> publishedTwists =
       [];
+  final List<(String service, String? type)> calledServices = [];
 
   Map<String, List<RosTopicInfo>> topicsByEndpoint = {};
   bool shouldFailConnect = false;
@@ -129,6 +130,24 @@ class FakeRosbridgeService extends RosbridgeService {
   @override
   void publishTwist(String topic, double linearX, double angularZ) {
     publishedTwists.add((topic, linearX, angularZ));
+  }
+
+  @override
+  Future<Map<String, dynamic>> callService(
+    String service, {
+    String? type,
+    Map<String, dynamic>? args,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    calledServices.add((service, type));
+    if (service.endsWith('/reenable_motors')) {
+      return {
+        'success': true,
+        'message':
+            'fl: re-enabled OK; rl: re-enabled OK; fr: re-enabled OK; rr: re-enabled OK',
+      };
+    }
+    return {};
   }
 }
 
@@ -311,7 +330,7 @@ void main() {
       'front page shows AMR_ASSIST without bottom nav, navigates to workspace with 3 tabs',
       (tester) async {
         final fakeService = FakeRosbridgeService();
-        fakeService.topicsByEndpoint['127.0.0.1:9093'] = [
+        fakeService.topicsByEndpoint['192.168.3.67:9090'] = [
           RosTopicInfo(
             name: '/ugv_01/cmd_vel',
             type: 'geometry_msgs/msg/Twist',
@@ -350,10 +369,10 @@ void main() {
 
         expect(find.text('AMR_ASSIST'), findsOneWidget);
         expect(find.byType(BottomNavigationBar), findsNothing);
-        expect(find.text('UGV-03'), findsOneWidget);
+        expect(find.text('UGV_03'), findsOneWidget);
 
-        // Tap UGV-03 to enter RobotWorkspacePage
-        await tester.tap(find.text('UGV-03'));
+        // Tap UGV_03 to enter RobotWorkspacePage
+        await tester.tap(find.text('UGV_03'));
         await tester.pumpAndSettle();
 
         expect(find.byType(RobotWorkspacePage), findsOneWidget);
@@ -537,6 +556,52 @@ void main() {
         final before = fakeService.publishedTwists.length;
         await tester.pump(const Duration(milliseconds: 1000));
         expect(fakeService.publishedTwists.length - before, lessThanOrEqualTo(2));
+      },
+    );
+
+    testWidgets(
+      'RE-ENABLE MOTORS button calls Trigger service for robot namespace',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final fakeService = FakeRosbridgeService();
+        final testRobot = RobotConfig(
+          name: 'UGV-02',
+          ip: '192.168.3.66',
+          port: 9090,
+          namespace: '/ugv_02',
+        );
+        await fakeService.connect(testRobot);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RobotController(
+              service: fakeService,
+              robot: testRobot,
+              topic: '/ugv_02/cmd_vel_nav',
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.tap(find.text('RE-ENABLE MOTORS'));
+        await tester.pumpAndSettle();
+
+        expect(
+          fakeService.calledServices,
+          contains(('/ugv_02/reenable_motors', 'std_srvs/srv/Trigger')),
+        );
+        expect(
+          find.text(
+            'fl: re-enabled OK; rl: re-enabled OK; fr: re-enabled OK; rr: re-enabled OK',
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

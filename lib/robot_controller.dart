@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:amr_assist/models/robot_config.dart';
 import 'package:amr_assist/services/rosbridge_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -36,14 +37,23 @@ class _RobotControllerState extends State<RobotController> {
 
   bool _advertised = false;
   bool _exiting = false;
+  bool _reenablingMotors = false;
 
   // ── Keyboard state ─────────────────────────────────────────────
   final FocusNode _focusNode = FocusNode();
   final Set<LogicalKeyboardKey> _pressedKeys = {};
 
+  bool get _isMobilePlatform =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   @override
   void initState() {
     super.initState();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
     widget.service.addListener(_onServiceChanged);
 
     if (widget.service.isConnected) {
@@ -53,7 +63,7 @@ class _RobotControllerState extends State<RobotController> {
 
     // 20 Hz publish loop
     _publishTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
-      _updateKeyboardVelocity();
+      if (!_isMobilePlatform) _updateKeyboardVelocity();
       if (widget.service.isConnected) _publishVelocity();
     });
   }
@@ -138,6 +148,49 @@ class _RobotControllerState extends State<RobotController> {
     _immediatePublish();
   }
 
+  String get _reenableMotorsServiceName {
+    final ns = widget.robot.normalizedNamespace;
+    return ns.isEmpty ? '/reenable_motors' : '$ns/reenable_motors';
+  }
+
+  Future<void> _reenableMotors() async {
+    if (_reenablingMotors || !widget.service.isConnected) return;
+    setState(() => _reenablingMotors = true);
+    try {
+      final res = await widget.service.callService(
+        _reenableMotorsServiceName,
+        type: 'std_srvs/srv/Trigger',
+        args: const {},
+        timeout: const Duration(seconds: 5),
+      );
+      if (!mounted) return;
+      final ok = res['success'] == true;
+      final rawMsg = '${res['message'] ?? ''}'.trim();
+      final msg = rawMsg.isNotEmpty
+          ? rawMsg
+          : (ok ? 'Motors re-enabled' : 'Failed to re-enable motors');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ok ? Colors.teal.shade800 : Colors.orange.shade900,
+          content: Text(msg, style: const TextStyle(color: Colors.white)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade900,
+          content: Text(
+            'Re-enable motors failed: $e',
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reenablingMotors = false);
+    }
+  }
+
   // ── Keyboard helpers ───────────────────────────────────────────
   bool _isKeyActive(List<LogicalKeyboardKey> keys) =>
       keys.any((k) => _pressedKeys.contains(k));
@@ -187,6 +240,7 @@ class _RobotControllerState extends State<RobotController> {
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (_isMobilePlatform) return KeyEventResult.ignored;
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       if (event.logicalKey == LogicalKeyboardKey.space) {
         _triggerEmergencyStop();
@@ -208,6 +262,7 @@ class _RobotControllerState extends State<RobotController> {
 
   @override
   void dispose() {
+    SystemChrome.setPreferredOrientations([]);
     widget.service.removeListener(_onServiceChanged);
     _focusNode.dispose();
     _pressedKeys.clear();
@@ -519,8 +574,49 @@ class _RobotControllerState extends State<RobotController> {
             ),
           ),
         ),
-        SizedBox(height: compact ? 10 : 14),
-        const _KeyboardHintsPanel(),
+        SizedBox(height: compact ? 8 : 10),
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: ElevatedButton.icon(
+            onPressed: (!widget.service.isConnected || _reenablingMotors)
+                ? null
+                : _reenableMotors,
+            icon: _reenablingMotors
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.restart_alt, size: 18),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'RE-ENABLE MOTORS',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.teal.shade700,
+              disabledBackgroundColor: Colors.grey[800],
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        if (!_isMobilePlatform) ...[
+          SizedBox(height: compact ? 10 : 14),
+          const _KeyboardHintsPanel(),
+        ],
         SizedBox(height: compact ? 10 : 14),
         SizedBox(
           width: double.infinity,

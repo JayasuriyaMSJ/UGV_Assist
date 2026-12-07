@@ -342,11 +342,13 @@ class RosbridgeService extends ChangeNotifier {
   /// is never hit with concurrent service requests.
   Future<Map<String, dynamic>> callService(
     String service, {
+    String? type,
     Map<String, dynamic>? args,
     Duration timeout = const Duration(seconds: 5),
   }) {
     final next = _serviceQueue.then((_) => _callServiceInternal(
           service,
+          type: type,
           args: args,
           timeout: timeout,
         ));
@@ -356,6 +358,7 @@ class RosbridgeService extends ChangeNotifier {
 
   Future<Map<String, dynamic>> _callServiceInternal(
     String service, {
+    String? type,
     Map<String, dynamic>? args,
     Duration timeout = const Duration(seconds: 5),
   }) async {
@@ -372,6 +375,7 @@ class RosbridgeService extends ChangeNotifier {
       'op': 'call_service',
       'id': id,
       'service': service,
+      'type': ?type,
       'args': ?args,
     });
 

@@ -100,23 +100,16 @@ class RobotConfig {
   int get hashCode => Object.hash(name, ip, port, apiPort, namespace);
 }
 
-/// Default simulation robots seeded on first launch.
-List<RobotConfig> defaultRobots({String defaultIp = '127.0.0.1'}) => [
-      RobotConfig(name: 'UGV', ip: defaultIp, port: 9090, namespace: ''),
-      RobotConfig(
-          name: 'UGV-01_WO', ip: defaultIp, port: 9090, namespace: '/ugv_01'),
-      RobotConfig(
-          name: 'UGV-02_WO', ip: defaultIp, port: 9090, namespace: '/ugv_02'),
-      RobotConfig(
-          name: 'UGV-01', ip: defaultIp, port: 9091, namespace: '/ugv_01'),
-      RobotConfig(
-          name: 'UGV-02', ip: defaultIp, port: 9092, namespace: '/ugv_02'),
-      RobotConfig(
-          name: 'UGV-03', ip: defaultIp, port: 9093, namespace: '/ugv_03'),
-      RobotConfig(
-          name: 'UGV-04', ip: defaultIp, port: 9094, namespace: '/ugv_04'),
-      RobotConfig(
-          name: 'UGV-05', ip: defaultIp, port: 9095, namespace: '/ugv_05'),
-      RobotConfig(
-          name: 'UGV-06', ip: defaultIp, port: 9096, namespace: '/ugv_06'),
-    ];
+/// Default UGV robots seeded on first launch (UGV_01 through UGV_06).
+List<RobotConfig> defaultRobots({String defaultIp = '192.168.3.65'}) =>
+    List.generate(6, (i) {
+      final num = i + 1;
+      final tag = num.toString().padLeft(2, '0');
+      return RobotConfig(
+        name: 'UGV_$tag',
+        ip: '192.168.3.${65 + i}',
+        port: 9090,
+        apiPort: 5051,
+        namespace: '/ugv_$tag',
+      );
+    });

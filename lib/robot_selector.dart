@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String _prefsRobotsKey = 'robots_list';
 const String _prefsLegacyIpKey = 'ip_address';
+const String _prefsSeedVersionKey = 'robots_seed_version';
+const int _currentSeedVersion = 2;
 
 class RobotSelector extends StatefulWidget {
   final RosbridgeService? service;
@@ -44,8 +46,10 @@ class _RobotSelectorState extends State<RobotSelector> {
         (legacyIp != null && legacyIp.isNotEmpty) ? legacyIp : '127.0.0.1';
 
     final raw = prefs.getString(_prefsRobotsKey);
+    final seedVersion = prefs.getInt(_prefsSeedVersionKey) ?? 1;
     if (raw == null) {
       _robots = defaultRobots(defaultIp: fallbackIp);
+      await prefs.setInt(_prefsSeedVersionKey, _currentSeedVersion);
       await _saveRobots();
     } else {
       try {
@@ -58,6 +62,16 @@ class _RobotSelectorState extends State<RobotSelector> {
               ),
             )
             .toList();
+        // Upgrade unmodified legacy 127.0.0.1 seed lists once to UGV_01..UGV_06.
+        if (seedVersion < _currentSeedVersion) {
+          final allLocalhost =
+              _robots.isNotEmpty && _robots.every((r) => r.ip == '127.0.0.1');
+          if (allLocalhost) {
+            _robots = defaultRobots();
+            await _saveRobots();
+          }
+          await prefs.setInt(_prefsSeedVersionKey, _currentSeedVersion);
+        }
       } catch (_) {
         _robots = defaultRobots(defaultIp: fallbackIp);
       }
@@ -96,7 +110,7 @@ class _RobotSelectorState extends State<RobotSelector> {
       text: existing != null ? existing.port.toString() : '9090',
     );
     final apiPortCtrl = TextEditingController(
-      text: existing != null ? existing.apiPort.toString() : '5000',
+      text: existing != null ? existing.apiPort.toString() : '5051',
     );
     final nsCtrl = TextEditingController(text: existing?.namespace ?? '/ugv_');
 
